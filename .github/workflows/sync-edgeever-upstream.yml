@@ -40,6 +40,7 @@ jobs:
       # Scheduled checks remain no-op when the Fork is already aligned.
       FORCE_REDEPLOY: ${{ github.event_name == 'workflow_dispatch' }}
       PRESERVE_FORK_CHANGES: ${{ vars.EDGE_EVER_PRESERVE_FORK_CHANGES || 'false' }}
+      MIN_RELEASE_AGE_DAYS: ${{ vars.EDGE_EVER_MIN_RELEASE_AGE_DAYS || '7' }}
 
     steps:
       - name: Checkout deployed repository
@@ -69,7 +70,27 @@ jobs:
 
           case "${UPDATE_CHANNEL}" in
             stable)
-              target_ref="$(gh api "repos/${UPSTREAM_REPOSITORY}/releases/latest" --jq '.tag_name')"
+              # Release-age gate (downstream guard rail): scheduled runs only take a
+              # release once it has been public for EDGE_EVER_MIN_RELEASE_AGE_DAYS
+              # (default 7), giving time for a bad release to be noticed and pulled.
+              # Manual runs are an explicit review decision and take the latest.
+              if [ "${GITHUB_EVENT_NAME}" = "schedule" ] && [ "${MIN_RELEASE_AGE_DAYS}" -gt 0 ]; then
+                cutoff="$(date -u -d "-${MIN_RELEASE_AGE_DAYS} days" +%Y-%m-%dT%H:%M:%SZ)"
+                target_ref="$(gh api "repos/${UPSTREAM_REPOSITORY}/releases?per_page=100" \
+                  --jq "[.[] | select(.draft == false and .prerelease == false and .published_at <= \"${cutoff}\")][0].tag_name // empty")"
+                current_tag="v$(python3 -c 'import json; print(json.load(open("package.json")).get("version",""))')"
+                if [ -z "${target_ref}" ]; then
+                  echo "::notice::No release older than ${MIN_RELEASE_AGE_DAYS} days; staying on ${current_tag}."
+                  target_ref="${current_tag}"
+                elif [ "$(printf '%s\n%s\n' "${target_ref#v}" "${current_tag#v}" | sort -V | tail -n1)" != "${target_ref#v}" ]; then
+                  echo "::notice::Newest release aged ${MIN_RELEASE_AGE_DAYS}+ days is ${target_ref}, older than deployed ${current_tag}; not downgrading."
+                  target_ref="${current_tag}"
+                else
+                  echo "::notice::Release-age gate selected ${target_ref} (published before ${cutoff})."
+                fi
+              else
+                target_ref="$(gh api "repos/${UPSTREAM_REPOSITORY}/releases/latest" --jq '.tag_name')"
+              fi
               ;;
             edge)
               target_ref="upstream/main"
