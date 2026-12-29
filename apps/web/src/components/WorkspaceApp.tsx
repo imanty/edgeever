@@ -220,7 +220,7 @@ export const WorkspaceApp = ({
         : "home"
   );
   const prefs = useWorkspacePreferences(preferenceScope);
-  const tagPins = usePinnedTags(preferenceScope, localDataScope);
+  const tagPins = usePinnedTags(preferenceScope, localDataScope, { syncEnabled: !demoMode });
   const { unseen: deployedUpdateUnseen } = useDeployedUpdateNotice();
   const plugin = useWorkspacePluginHost({
     repository,

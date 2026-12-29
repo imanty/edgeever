@@ -167,6 +167,14 @@ export const createEdgeEverClient = (options: EdgeEverClientOptions = {}) => {
         body: JSON.stringify({ bodyFont }),
       }),
 
+    getPinnedTags: () => request<{ tags: string[] | null }>("/api/v1/me/pinned-tags"),
+
+    updatePinnedTags: (tags: string[]) =>
+      request<{ tags: string[] }>("/api/v1/me/pinned-tags", {
+        method: "PUT",
+        body: JSON.stringify({ tags }),
+      }),
+
     getNoteProse: () => request<AccountNoteProse>("/api/v1/me/note-prose"),
 
     updateNoteProse: (patch: NoteProsePatch) =>

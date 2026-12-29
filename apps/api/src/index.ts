@@ -83,6 +83,7 @@ import {
   listMemoRevisions as listMemoRevisionsService,
   restoreMemoRevision as restoreMemoRevisionService,
 } from "./memo-revision-service";
+import { registerPinnedTagRoutes } from "./pinned-tag-routes";
 import { registerTagRoutes } from "./tag-routes";
 import { registerTemplateRoutes } from "./template-routes";
 import { registerAuthRoutes } from "./auth-routes";
@@ -469,6 +470,7 @@ registerSyncRoutes(app, {
 registerSharedTableRoutes(app);
 registerImportRoutes(app);
 registerTagRoutes(app);
+registerPinnedTagRoutes(app);
 registerVideoResolveRoutes(app);
 registerLinkPreviewRoutes(app);
 registerPosterRenderRoutes(app);

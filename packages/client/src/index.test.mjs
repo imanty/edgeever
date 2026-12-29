@@ -738,6 +738,8 @@ const jsonEndpointCases = [
   ["getSharedWithMeSummary", [], "GET", "/api/v1/shared-with-me/summary", undefined],
   ["getPublicMemoShare", ["t?x"], "GET", "/api/public/shares/t%3Fx", undefined],
   ["updatePublishedNoteBodyFont", ["serif"], "PUT", "/api/v1/me/note-body-font", { bodyFont: "serif" }],
+  ["getPinnedTags", [], "GET", "/api/v1/me/pinned-tags", undefined],
+  ["updatePinnedTags", [["css"]], "PUT", "/api/v1/me/pinned-tags", { tags: ["css"] }],
   ["getNoteProse", [], "GET", "/api/v1/me/note-prose", undefined],
   ["updateNoteProse", [{ lineHeight: 1.6 }], "PUT", "/api/v1/me/note-prose", { lineHeight: 1.6 }],
   ["unlockPublicMemoShare", ["tok", "pw"], "POST", "/api/public/shares/tok/unlock", { password: "pw" }],

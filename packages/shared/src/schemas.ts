@@ -338,6 +338,10 @@ export const TagRenameSchema = z.object({
   name: z.string().trim().min(1).max(80),
 });
 
+export const PinnedTagsUpdateSchema = z.object({
+  tags: z.array(z.string().trim().min(1).max(80)).max(200).transform((tags) => [...new Set(tags)]),
+});
+
 export const ResourceUpdateSchema = z.object({
   filename: z.string().trim().min(1).max(160),
 });
