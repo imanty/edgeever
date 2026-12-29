@@ -3945,6 +3945,8 @@ export const ja = {
     emptyTrashFailedDescription: "ノートはゴミ箱に戻しました。再試行してください。",
     deleteNotebookTitle: "ノートブック「{{name}}」を削除",
     deleteNotebookDescription: "このノートブックとその子ノートブックが削除されます。中のノートはゴミ箱に移動します。",
+    tagNotesSkippedTitle: "一部のノートにタグを付けられませんでした",
+    tagNotesSkippedDescription: "{{name}} を付けられなかったノート：{{count}} 件。未保存の変更があるか、すでにタグが 24 個あります。保存が終わってからもう一度お試しください。",
     deleteNotebookFailedTitle: "このノートブックを削除できませんでした",
     deleteNotebookFailed: "ノートブックは残っています。しばらくしてからもう一度お試しください。",
     ok: "OK",

@@ -3955,6 +3955,8 @@ export const zhCN = {
     emptyTrashFailedDescription: "笔记已恢复到回收站，请稍后重试。",
     deleteNotebookTitle: "删除笔记本「{{name}}」",
     deleteNotebookDescription: "此笔记本及其子笔记本都会删除。其中的笔记将移入回收站。",
+    tagNotesSkippedTitle: "部分笔记没有加上标签",
+    tagNotesSkippedDescription: "未加上 {{name}} 的笔记：{{count}} 篇。它们可能有未保存的修改，或已有 24 个标签。请等保存完成后再试。",
     deleteNotebookFailedTitle: "没能删除这个笔记本",
     deleteNotebookFailed: "删除没有完成，笔记本还在。请稍后重试。",
     ok: "知道了",

@@ -4143,6 +4143,8 @@ export const de = {
     "emptyTrashFailedDescription": "Ihre Notizen wurden im Papierkorb wiederhergestellt. Bitte versuchen Sie es erneut.",
     "deleteNotebookTitle": "Notizbuch „{{name}}“ löschen",
     "deleteNotebookDescription": "Dieses Notizbuch und seine Unternotizbücher werden gelöscht. Die enthaltenen Notizen landen im Papierkorb.",
+    "tagNotesSkippedTitle": "Einige Notizen wurden nicht getaggt",
+    "tagNotesSkippedDescription": "Nicht mit {{name}} getaggte Notizen: {{count}}. Möglicherweise haben sie nicht gespeicherte Änderungen oder bereits 24 Tags. Warte, bis sie gespeichert sind, und versuche es erneut.",
     "deleteNotebookFailedTitle": "Dieses Notizbuch konnte nicht gelöscht werden",
     "deleteNotebookFailed": "Das Notizbuch ist immer noch vorhanden. Bitte versuchen Sie es erneut.",
     "ok": "OK",

@@ -3956,6 +3956,8 @@ export const ru = {
     emptyTrashFailedDescription: "Заметки восстановлены в корзину. Попробуйте снова.",
     deleteNotebookTitle: "Удалить блокнот «{{name}}»",
     deleteNotebookDescription: "Этот блокнот и все вложенные блокноты будут удалены. Их заметки переместятся в корзину.",
+    tagNotesSkippedTitle: "Некоторым заметкам не добавлен тег",
+    tagNotesSkippedDescription: "Заметки без тега {{name}}: {{count}}. Возможно, в них есть несохранённые изменения или уже 24 тега. Дождитесь сохранения и повторите попытку.",
     deleteNotebookFailedTitle: "Не удалось удалить этот блокнот",
     deleteNotebookFailed: "Блокнот всё ещё здесь. Попробуйте снова.",
     ok: "ОК",

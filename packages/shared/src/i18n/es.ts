@@ -4143,6 +4143,8 @@ export const es = {
     "emptyTrashFailedDescription": "Tus notas se han restaurado en la Papelera. Inténtalo de nuevo.",
     "deleteNotebookTitle": "Eliminar libreta “{{name}}”",
     "deleteNotebookDescription": "Se eliminarán esta libreta y todas sus libretas secundarias. Sus notas irán a la papelera.",
+    "tagNotesSkippedTitle": "Algunas notas no se etiquetaron",
+    "tagNotesSkippedDescription": "Notas sin etiquetar con {{name}}: {{count}}. Puede que tengan cambios sin guardar o que ya tengan 24 etiquetas. Espera a que se guarden e inténtalo de nuevo.",
     "deleteNotebookFailedTitle": "No se pudo eliminar esta libreta",
     "deleteNotebookFailed": "La libreta no se ha eliminado. Inténtalo de nuevo.",
     "ok": "Aceptar",

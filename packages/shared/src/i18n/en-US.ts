@@ -3932,6 +3932,8 @@ export const enUS = {
     emptyTrashFailedDescription: "Your notes have been restored to Trash. Please try again.",
     deleteNotebookTitle: "Delete notebook “{{name}}”",
     deleteNotebookDescription: "This notebook and its subnotebooks will be deleted. Their notes will move to the trash.",
+    tagNotesSkippedTitle: "Some notes weren't tagged",
+    tagNotesSkippedDescription: "Notes not tagged with {{name}}: {{count}}. They may have unsaved changes or already have 24 tags. Wait for them to save, then try again.",
     deleteNotebookFailedTitle: "Couldn't delete this notebook",
     deleteNotebookFailed: "The notebook is still here. Please try again.",
     ok: "OK",

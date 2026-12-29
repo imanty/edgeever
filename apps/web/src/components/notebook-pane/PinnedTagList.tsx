@@ -3,7 +3,7 @@ import { PinOff, Tag } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { TagSummary } from "@edgeever/shared";
 import { ButtonTooltip } from "@/components/ui/button-tooltip";
-import { setMemoDragPreview } from "@/lib/app-helpers";
+import { getMemoDragIds, hasMemoDragData, setMemoDragPreview } from "@/lib/app-helpers";
 import type { PinnedTagsSection } from "@/lib/pinned-tags";
 import { cn } from "@/lib/utils";
 import { PINNED_GROUP_DRAG_MIME } from "./pinned-group-drag";
@@ -12,6 +12,7 @@ import { SidebarSectionLabel } from "./SidebarPrimitives";
 const PINNED_TAG_DRAG_MIME = "application/x-edgeever-pinned-tag";
 
 type PinDropPosition = "before" | "after";
+type PinDropTarget = { tag: string; position: PinDropPosition | "inside" };
 
 const getDropPosition = (event: DragEvent<HTMLElement>): PinDropPosition => {
   const rect = event.currentTarget.getBoundingClientRect();
@@ -26,6 +27,7 @@ export const PinnedTagList = ({
   onSelectTag,
   onUnpinTag,
   onMoveTag,
+  onDropMemos,
 }: {
   tags: string[];
   tagSummaries: TagSummary[] | undefined;
@@ -34,9 +36,10 @@ export const PinnedTagList = ({
   onSelectTag: (tag: string) => void;
   onUnpinTag: (tag: string) => void;
   onMoveTag: (tag: string, targetTag: string, position: PinDropPosition) => void;
+  onDropMemos: (memoIds: string[], tag: string) => void;
 }) => {
   const { t } = useTranslation();
-  const [dropTarget, setDropTarget] = useState<{ tag: string; position: PinDropPosition } | null>(null);
+  const [dropTarget, setDropTarget] = useState<PinDropTarget | null>(null);
   if (tags.length === 0) return null;
 
   return (
@@ -79,6 +82,7 @@ export const PinnedTagList = ({
                 className={cn(
                   "group relative flex h-9 cursor-pointer select-none items-center gap-1 rounded-md px-2 text-xs transition-all duration-200",
                   selected ? "edgeever-workspace-selection font-medium text-slate-950" : "text-slate-700 hover:bg-slate-50",
+                  dropTarget?.tag === tag && dropTarget.position === "inside" && "ring-2 ring-slate-300",
                 )}
                 draggable
                 onClick={(event) => {
@@ -90,6 +94,12 @@ export const PinnedTagList = ({
                   setMemoDragPreview(event.dataTransfer, tag);
                 }}
                 onDragOver={(event) => {
+                  if (hasMemoDragData(event.dataTransfer)) {
+                    event.preventDefault();
+                    event.dataTransfer.dropEffect = "move";
+                    setDropTarget({ tag, position: "inside" });
+                    return;
+                  }
                   if (!event.dataTransfer.types.includes(PINNED_TAG_DRAG_MIME)) return;
                   event.preventDefault();
                   event.dataTransfer.dropEffect = "move";
@@ -100,6 +110,12 @@ export const PinnedTagList = ({
                 onDrop={(event) => {
                   const draggedTag = event.dataTransfer.getData(PINNED_TAG_DRAG_MIME);
                   setDropTarget(null);
+                  const memoIds = getMemoDragIds(event.dataTransfer);
+                  if (memoIds.length > 0) {
+                    event.preventDefault();
+                    onDropMemos(memoIds, tag);
+                    return;
+                  }
                   if (!draggedTag) return;
                   event.preventDefault();
                   onMoveTag(draggedTag, tag, getDropPosition(event));
@@ -147,7 +163,7 @@ export const PinnedTagList = ({
                     <PinOff className="h-3.5 w-3.5" />
                   </button>
                 </ButtonTooltip>
-                {dropTarget?.tag === tag && (
+                {dropTarget?.tag === tag && dropTarget.position !== "inside" && (
                   <div
                     data-pin-drop-line
                     className={cn(

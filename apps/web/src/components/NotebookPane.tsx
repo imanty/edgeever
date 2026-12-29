@@ -112,6 +112,7 @@ export const NotebookPane = ({
   onSelectTag,
   onTogglePinnedTag,
   onMovePinnedTag,
+  onDropMemosOnTag,
   onOpenAssets,
   onOpenTemplates,
   onOpenImport,
@@ -162,6 +163,7 @@ export const NotebookPane = ({
   onSelectTag: (tag: string) => void;
   onTogglePinnedTag: (tag: string) => void;
   onMovePinnedTag: (tag: string, targetTag: string, position: "before" | "after") => void;
+  onDropMemosOnTag: (memoIds: string[], tag: string) => void;
   onOpenAssets: () => void;
   onOpenTemplates: () => void;
   onOpenImport?: () => void;
@@ -421,6 +423,7 @@ export const NotebookPane = ({
       onSelectTag={onSelectTag}
       onUnpinTag={onTogglePinnedTag}
       onMoveTag={onMovePinnedTag}
+      onDropMemos={onDropMemosOnTag}
     />
   );
 

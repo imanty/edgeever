@@ -3955,6 +3955,8 @@ export const zhTW = {
     emptyTrashFailedDescription: "筆記已恢復到回收站，請稍後重試。",
     deleteNotebookTitle: "刪除筆記本「{{name}}」",
     deleteNotebookDescription: "此筆記本及其子筆記本都會刪除。其中的筆記將移入回收站。",
+    tagNotesSkippedTitle: "部分筆記沒有加上標籤",
+    tagNotesSkippedDescription: "未加上 {{name}} 的筆記：{{count}} 篇。它們可能有未儲存的修改，或已有 24 個標籤。請等儲存完成後再試。",
     deleteNotebookFailedTitle: "沒能刪除這個筆記本",
     deleteNotebookFailed: "刪除沒有完成，筆記本還在。請稍後重試。",
     ok: "知道了",

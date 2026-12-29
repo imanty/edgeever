@@ -4143,6 +4143,8 @@ export const fr = {
     emptyTrashFailedDescription: "Vos notes ont été restaurées dans la corbeille. Veuillez réessayer.",
     deleteNotebookTitle: "Supprimer le carnet « {{name}} »",
     deleteNotebookDescription: "Ce carnet et ses sous-carnets seront supprimés. Leurs notes seront déplacées dans la corbeille.",
+    tagNotesSkippedTitle: "Certaines notes n'ont pas été étiquetées",
+    tagNotesSkippedDescription: "Notes non étiquetées avec {{name}} : {{count}}. Elles ont peut-être des modifications non enregistrées ou déjà 24 étiquettes. Attendez leur enregistrement, puis réessayez.",
     deleteNotebookFailedTitle: "Impossible de supprimer ce carnet",
     deleteNotebookFailed: "Le carnet n'a pas pu être supprimé. Veuillez réessayer.",
     ok: "OK",

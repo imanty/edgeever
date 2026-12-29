@@ -45,6 +45,7 @@ import { resolveMemoNotebookViewSync } from "@/lib/memo-notebook-view-sync";
 import { isBrowserOnline } from "@/lib/network-status";
 import { isRendererRecoveryRequired } from "@/lib/renderer-recovery";
 import { usePinnedTags } from "@/lib/pinned-tags";
+import { useTagDroppedMemos } from "@/hooks/useTagDroppedMemos";
 import { createRepository } from "@/lib/repository";
 import {
   readStartupNotebookState,
@@ -556,6 +557,13 @@ export const WorkspaceApp = ({
     }
   }, [queries.selectedNotebook?.id, selection, selectionMoveNotebookOptions]);
 
+  const handleDropMemosOnTag = useTagDroppedMemos({
+    repository,
+    memoView,
+    clearMemoSelection: selection.clearMemoSelection,
+    onNotice: setAppNoticeDialog,
+  });
+
   const selectionActions = useWorkspaceSelectionActions({
     memos: queries.memos,
     notebooks: queries.notebooks,
@@ -850,6 +858,7 @@ export const WorkspaceApp = ({
               runtime={runtime}
               prefs={prefs}
               tagPins={tagPins}
+              onDropMemosOnTag={handleDropMemosOnTag}
               paneResize={paneResize}
               queries={queries}
               mutations={mutations}

@@ -45,6 +45,7 @@ type WorkspaceSidebarAndListProps = {
   runtime: ReturnType<typeof useWorkspaceRuntimeEffects>;
   prefs: ReturnType<typeof useWorkspacePreferences>;
   tagPins: ReturnType<typeof usePinnedTags>;
+  onDropMemosOnTag: (memoIds: string[], tag: string) => void;
   paneResize: ReturnType<typeof useWorkspacePaneResize>;
   queries: ReturnType<typeof useWorkspaceQueries>;
   mutations: ReturnType<typeof useWorkspaceMutations>;
@@ -112,6 +113,7 @@ export const WorkspaceSidebarAndList = ({
   runtime,
   prefs,
   tagPins,
+  onDropMemosOnTag,
   paneResize,
   queries,
   mutations,
@@ -260,6 +262,7 @@ export const WorkspaceSidebarAndList = ({
                     onSelectTag={nav.handleSelectTag}
                     onTogglePinnedTag={tagPins.onTogglePinnedTag}
                     onMovePinnedTag={tagPins.onMovePinnedTag}
+                    onDropMemosOnTag={onDropMemosOnTag}
                     onOpenTemplates={nav.handleOpenTemplates}
                     onOpenImport={() => runtime.noteImport.open(undefined, queries.createMemoNotebookId ?? queries.defaultMemoNotebookId ?? "")}
                     pluginHost={plugin.pluginHost}

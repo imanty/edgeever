@@ -3945,6 +3945,8 @@ export const pl = {
     emptyTrashFailedDescription: "Notatki zostały przywrócone do kosza. Spróbuj ponownie.",
     deleteNotebookTitle: "Usuń notatnik „{{name}}”",
     deleteNotebookDescription: "Ten notatnik i jego podnotatniki zostaną usunięte. Ich notatki trafią do kosza.",
+    tagNotesSkippedTitle: "Nie otagowano niektórych notatek",
+    tagNotesSkippedDescription: "Notatki bez tagu {{name}}: {{count}}. Mogą mieć niezapisane zmiany lub już 24 tagi. Poczekaj, aż się zapiszą, i spróbuj ponownie.",
     deleteNotebookFailedTitle: "Nie udało się usunąć tego notatnika",
     deleteNotebookFailed: "Notatnik nadal istnieje. Spróbuj ponownie.",
     ok: "OK",
