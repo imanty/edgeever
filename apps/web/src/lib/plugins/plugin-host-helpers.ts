@@ -3,6 +3,7 @@ import {
   PLUGIN_SIDEBAR_ICONS,
   parseExtensionManifest,
   type ExtensionManifest,
+  type ExtensionPlatform,
   type MarketplaceRevocation,
   type PluginApiErrorCode,
   type PluginEditorActionIcon,
@@ -20,6 +21,8 @@ import {
   type PluginSettingValue,
   type PluginSidebarBadgeTone,
   type PluginSidebarIcon,
+  type PluginSidebarView,
+  type PluginSidebarViewLayout,
   type PluginTemplate,
 } from "@edgeever/plugin-api";
 import type { MemoDetail } from "@edgeever/shared";
@@ -28,27 +31,43 @@ import type { RepositoryMutationEvent } from "@/lib/repository-events";
 import { extensionManifestsEqual } from "@/lib/plugins/github-plugin-distribution";
 import { pluginNoteKind } from "./structured-note-api";
 import type {
+  ActivePluginProgress,
   ExtensionInstallSource,
   InstalledExtension,
   PluginHostSnapshot,
   RegisteredPluginEditorAction,
   RegisteredPluginSidebarItem,
+  RegisteredPluginSidebarView,
+  RunningPluginCommand,
 } from "./plugin-host-types";
 import type {
   PluginCommand,
   PluginEmbedRenderer,
   PluginInlineFieldClickInfo,
   PluginPanel,
+  PluginPanelPresentation,
   PluginThemeState,
 } from "@edgeever/plugin-api";
-import type { RegisteredPluginWorkbenchWidget } from "./workbench-widgets";
 
 export const INSTALLED_EXTENSIONS_STORAGE_KEY = "edgeever.extensions.installed.v1";
 export const ACTIVE_THEME_STORAGE_KEY = "edgeever.extensions.active-theme.v1";
 export const STORAGE_PREFIX = "edgeever.plugin-data.v1";
 export const SETTINGS_STORAGE_PREFIX = "edgeever.plugin-settings.v1";
+/**
+ * Bump whenever `parseExtensionManifest` starts preserving new manifest fields
+ * (e.g. v2: `settings.groups`, `field.group`, `field.icon`) so extensions
+ * installed by an older host automatically re-parse from cached/pinned manifests.
+ */
+export const CURRENT_EXTENSION_MANIFEST_SCHEMA_VERSION = 2;
+
+export const needsExtensionManifestRefresh = (extension: Pick<InstalledExtension, "manifestSchemaVersion">): boolean => (
+  (typeof extension.manifestSchemaVersion === "number" && Number.isInteger(extension.manifestSchemaVersion)
+    ? extension.manifestSchemaVersion
+    : 1) < CURRENT_EXTENSION_MANIFEST_SCHEMA_VERSION
+);
 
 export const MAX_SIDEBAR_ITEMS_PER_PLUGIN = 2;
+export const MAX_SIDEBAR_VIEWS_PER_PLUGIN = 1;
 export const MAX_EDITOR_ACTIONS_PER_PLUGIN = 4;
 
 export const readStorageItem = (key: string) => {
@@ -222,9 +241,15 @@ export const readInstalledExtensions = (): InstalledExtension[] => {
         const candidate = item as Partial<InstalledExtension>;
         if (typeof candidate.manifestUrl !== "string") return [];
         const installedAt = typeof candidate.installedAt === "string" ? candidate.installedAt : new Date().toISOString();
+        const manifestSchemaVersion = typeof candidate.manifestSchemaVersion === "number"
+          && Number.isInteger(candidate.manifestSchemaVersion)
+          && candidate.manifestSchemaVersion > 0
+          ? candidate.manifestSchemaVersion
+          : undefined;
         return [{
           manifestUrl: candidate.manifestUrl,
           manifest: parseExtensionManifest(candidate.manifest),
+          ...(manifestSchemaVersion !== undefined ? { manifestSchemaVersion } : {}),
           enabled: Boolean(candidate.enabled),
           installedAt,
           catalogUpdatedAt: typeof candidate.catalogUpdatedAt === "string" ? candidate.catalogUpdatedAt : installedAt,
@@ -330,6 +355,19 @@ export const normalizeSidebarIcon = (icon: unknown): PluginSidebarIcon => {
   return icon as PluginSidebarIcon;
 };
 
+export const normalizeSidebarViewTitle = (title: unknown) => {
+  if (typeof title !== "string") throw new Error("Plugin sidebar view title must be a string.");
+  const trimmed = title.trim().slice(0, 40);
+  if (!trimmed) throw new Error("Plugin sidebar view title is required.");
+  return trimmed;
+};
+
+export const normalizeSidebarViewLayout = (layout: unknown): PluginSidebarViewLayout => {
+  if (layout === undefined) return "two-column";
+  if (layout === "two-column" || layout === "three-column") return layout;
+  throw new Error("Unsupported plugin sidebar view layout.");
+};
+
 export const normalizeSidebarBadge = (badge: unknown): number | null => {
   if (badge === undefined || badge === null) return null;
   if (typeof badge !== "number" || !Number.isFinite(badge) || badge < 0) {
@@ -399,16 +437,34 @@ export const emitRepositoryMutationEvent = (
   emit("workspace.synced", { bootstrapped: event.bootstrapped, changed: event.changed });
 };
 
+export const createEmptyPluginHostSnapshot = (): PluginHostSnapshot => ({
+  catalogErrors: [],
+  extensions: [],
+  commands: [],
+  runningCommands: [],
+  activeProgress: [],
+  panels: [],
+  embeds: [],
+  sidebarItems: [],
+  sidebarViews: [],
+  editorActions: [],
+  inlineFieldActionKeys: [],
+  activeThemeId: null,
+  themeState: { appearance: "light", activeThemeId: null, applied: false, tokens: {} },
+});
+
 export const createPluginHostSnapshot = (input: {
   catalogErrors: PluginHostSnapshot["catalogErrors"];
   extensions: InstalledExtension[];
   commands: Map<string, PluginCommand & { pluginId: string }>;
+  runningCommands: Map<string, RunningPluginCommand>;
+  activeProgress: ActivePluginProgress[];
   panels: Map<string, PluginPanel & { pluginId: string }>;
   embeds: Map<string, PluginEmbedRenderer & { pluginId: string }>;
   sidebarItems: Map<string, RegisteredPluginSidebarItem & { onClick: () => void | Promise<void> }>;
+  sidebarViews: Map<string, PluginSidebarView & { pluginId: string; icon: PluginSidebarIcon; layout: PluginSidebarViewLayout }>;
   editorActions: Map<string, RegisteredPluginEditorAction & { run: () => void | Promise<void> }>;
   inlineFieldActions: Map<string, { pluginId: string; id: string; keys: Set<string>; onClick: (info: PluginInlineFieldClickInfo) => void | Promise<void> }>;
-  workbenchWidgets: RegisteredPluginWorkbenchWidget[];
   activeThemeId: string | null;
   themeState: PluginThemeState;
 }): PluginHostSnapshot => ({
@@ -421,21 +477,31 @@ export const createPluginHostSnapshot = (input: {
     listed: listed === false ? false : undefined,
     menu: menu === false ? false : undefined,
   })),
+  runningCommands: [...input.runningCommands.values()].map((item) => ({ ...item })),
+  activeProgress: input.activeProgress.map((item) => ({ ...item })),
   panels: [...input.panels.values()].map(({ pluginId, id, title, purpose, presentation }) => ({
     pluginId,
     id,
     title,
     purpose,
-    presentation: presentation === "fullscreen" ? "fullscreen" : "dialog",
+    presentation: normalizePanelPresentation(presentation),
   })),
   embeds: [...input.embeds.values()].map(({ pluginId, type }) => ({ pluginId, type })),
-  sidebarItems: [...input.sidebarItems.values()].map(({ pluginId, id, label, icon, badge, badgeTone }) => ({
+  sidebarItems: [...input.sidebarItems.values()].map(({ pluginId, id, label, icon, badge, badgeTone, active }) => ({
     pluginId,
     id,
     label,
     icon,
     badge,
     badgeTone,
+    active,
+  })),
+  sidebarViews: [...input.sidebarViews.values()].map(({ pluginId, id, title, icon, layout }): RegisteredPluginSidebarView => ({
+    pluginId,
+    id,
+    title,
+    icon,
+    layout,
   })),
   editorActions: [...input.editorActions.values()].map(({ pluginId, id, title, icon, scope }) => ({
     pluginId,
@@ -445,10 +511,30 @@ export const createPluginHostSnapshot = (input: {
     scope,
   })),
   inlineFieldActionKeys: [...new Set([...input.inlineFieldActions.values()].flatMap((entry) => [...entry.keys]))],
-  workbenchWidgets: input.workbenchWidgets,
   activeThemeId: input.activeThemeId,
   themeState: input.themeState,
 });
+
+export const normalizePanelPresentation = (value: unknown): PluginPanelPresentation => (
+  value === "fullscreen" || value === "workspace" ? value : "dialog"
+);
+
+export const resolvePluginOpenNotebookId = async (
+  notebookId: unknown,
+  listNotebooks: () => Promise<{ notebooks: ReadonlyArray<{ id: string }> }>,
+): Promise<string> => {
+  const id = typeof notebookId === "string" ? notebookId.trim() : "";
+  if (!id) throw new Error("Notebook id is required.");
+  const { notebooks } = await listNotebooks();
+  if (!notebooks.some((nb) => nb.id === id)) throw new Error("Notebook not found.");
+  return id;
+};
+
+export const normalizePluginOpenTag = (tag: unknown): string => {
+  const normalized = typeof tag === "string" ? tag.trim().replace(/^#+/, "") : "";
+  if (!normalized || normalized.length > 100) throw new Error("Tag name is invalid.");
+  return normalized;
+};
 
 export const trackMountedContribution = (
   mountedMap: Map<string, Set<() => void>>,
@@ -474,3 +560,28 @@ export const trackMountedContribution = (
   mounted.add(dispose);
   return dispose;
 };
+
+export const getCurrentExtensionPlatform = (): ExtensionPlatform => (
+  typeof window !== "undefined" && window.edgeeverDesktop?.isAvailable ? "desktop" : "web"
+);
+
+export const isExtensionSupportedOnPlatform = (
+  manifest: Pick<ExtensionManifest, "platforms">,
+  platform: ExtensionPlatform = getCurrentExtensionPlatform(),
+): boolean => !manifest.platforms?.length || manifest.platforms.includes(platform);
+
+export const getUnsupportedExtensionPlatformNoticeKey = (
+  manifest: Pick<ExtensionManifest, "platforms">,
+  platform: ExtensionPlatform = getCurrentExtensionPlatform(),
+): "plugins.platform.desktopOnly" | "plugins.platform.unsupported" | null => {
+  if (isExtensionSupportedOnPlatform(manifest, platform)) return null;
+  return manifest.platforms?.length === 1 && manifest.platforms[0] === "desktop"
+    ? "plugins.platform.desktopOnly"
+    : "plugins.platform.unsupported";
+};
+
+const PLATFORM_MISMATCH_ERROR_PATTERN = / does not support the (?:web|desktop|android|ios) platform\.$/;
+
+export const isPlatformMismatchErrorMessage = (message: string | null | undefined): boolean => (
+  typeof message === "string" && PLATFORM_MISMATCH_ERROR_PATTERN.test(message)
+);

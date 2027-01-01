@@ -1,3 +1,4 @@
+import type { SidebarSettingsProps } from "@/components/settings/SidebarSettingsItem";
 import {
   AudioLines,
   BookOpenText,
@@ -37,7 +38,7 @@ import type { StartupNotebookSettingsProps } from "./settings/StartupNotebookSet
 import { PreferenceCard } from "./settings/PreferenceCard";
 import { SponsorSettingsLink } from "./settings/SponsorSettingsLink";
 import { ThemeToggle } from "./ThemeToggle";
-import type { AuthUser } from "@edgeever/shared";
+import type { AuthUser, CloudInstanceInfo } from "@edgeever/shared";
 import { contentEnterMotion } from "@/lib/motion";
 import { useDeployedUpdateNotice } from "@/hooks/useDeployedUpdateNotice";
 import { ExecutionCenterButton } from "@/components/execution/ExecutionCenterButton";
@@ -74,6 +75,7 @@ interface SettingsPaneProps {
   onClose: () => void;
   onOpenTemplates: () => void;
   onOpenAiPrompts: () => void;
+  sidebarSettings: SidebarSettingsProps;
   imageCompressionEnabled: boolean;
   onImageCompressionChange: (enabled: boolean) => void;
   shortcutSettings: ShortcutSettings;
@@ -84,6 +86,7 @@ interface SettingsPaneProps {
   isLoggingOut: boolean;
   authRequired: boolean;
   demoMode: boolean;
+  cloud?: CloudInstanceInfo | null;
   isOwner: boolean;
   user: AuthUser | null;
   refreshWorkspaceAfterImport: () => Promise<void>;
@@ -120,6 +123,7 @@ export const SettingsPane = ({
   onClose,
   onOpenTemplates,
   onOpenAiPrompts,
+  sidebarSettings,
   imageCompressionEnabled,
   onImageCompressionChange,
   shortcutSettings,
@@ -130,6 +134,7 @@ export const SettingsPane = ({
   isLoggingOut,
   authRequired,
   demoMode,
+  cloud = null,
   isOwner,
   user,
   refreshWorkspaceAfterImport,
@@ -145,6 +150,7 @@ export const SettingsPane = ({
   const selectTab = (tab: TabKey | null) => setSearchParams(tab ? { tab } : {}, { replace: true });
   const { unseen: deployedUpdateUnseen } = useDeployedUpdateNotice();
   const canClearLocalData = Boolean(window.edgeeverDesktop?.canClearLocalData);
+  const canManageUsers = isOwner && !cloud;
   const [devShowWebExport, setDevShowWebExport] = useState(false);
 
   const tabItems: TabItem[] = [
@@ -199,7 +205,7 @@ export const SettingsPane = ({
       label: t("sharing.managementTitle"),
       icon: Share2,
     },
-    ...(isOwner
+    ...(canManageUsers
       ? [
           {
             key: "users" as const,
@@ -270,6 +276,7 @@ export const SettingsPane = ({
         return (
           <div className="grid gap-6">
             <PreferenceCard
+              sidebarSettings={sidebarSettings}
               section={key}
               startupNotebook={startupNotebook}
               demoMode={demoMode}
@@ -299,7 +306,7 @@ export const SettingsPane = ({
           </div>
         );
       case "users":
-        return isOwner ? (
+        return canManageUsers ? (
           <SettingsGroup>
             <UserManagementCard demoMode={demoMode} />
           </SettingsGroup>
@@ -370,7 +377,7 @@ export const SettingsPane = ({
       case "account":
         return (
           <SettingsGroup>
-            <AccountInfoCard user={user} isLoggingOut={isLoggingOut} onLogout={onLogout} />
+            <AccountInfoCard user={user} cloud={cloud} isLoggingOut={isLoggingOut} onLogout={onLogout} />
             <PasswordCard authRequired={authRequired} demoMode={demoMode} />
             {demoMode ? null : <TwoFactorCard authRequired={authRequired} />}
             {demoMode ? null : (

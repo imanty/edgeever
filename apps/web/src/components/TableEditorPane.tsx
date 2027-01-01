@@ -33,6 +33,7 @@ import { MemoEditorTopRowLeading } from "@/components/MemoEditorTopRowLeading";
 import { MemoTitleInput } from "@/components/MemoTitleInput";
 import { TableFormDialog } from "@/components/dialogs/TableFormDialog";
 import { TableColumnOrder } from "./TableColumnOrder";
+import { TableSearchPattern } from "./TableMatch";
 import { TableViewControls } from "@/components/TableViewControls";
 import { TableLayout } from "@/components/TableLayout";
 import { TableGalleryView } from "@/components/TableGalleryView";
@@ -68,6 +69,7 @@ type TableEditorPaneProps = {
   memo: MemoDetail;
   notebooks: Notebook[];
   repository: EdgeEverRepository;
+  searchFocusToken: number;
   readOnly: boolean;
   onBackToList: () => void;
   onOpenPage?: (tableId: string, recordId: string) => Promise<void>;
@@ -86,6 +88,7 @@ export const TableEditorPane = ({
   memo,
   notebooks,
   repository,
+  searchFocusToken,
   readOnly: locked,
   onBackToList,
   onOpenPage,
@@ -124,7 +127,8 @@ export const TableEditorPane = ({
     dirty,
     saving,
     savingRef,
-    saveError,
+    saveError: documentSaveError,
+    pageNotebook,
     setSaveError,
     editError,
     setEditError,
@@ -191,6 +195,7 @@ export const TableEditorPane = ({
     activeView,
     searchQuery,
     setSearchQuery,
+    highlight,
     visibleRecords,
     selectView,
     commitDefinition,
@@ -209,6 +214,9 @@ export const TableEditorPane = ({
   });
 
   const scrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (searchQuery && scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, [searchQuery]);
   const [filterField, setFilterField] = useState<TableField>();
   const [inserting, setInserting] = useState(false);
   const [insert, setInsert] = useState<{ id: string; after: boolean }>();
@@ -332,7 +340,8 @@ export const TableEditorPane = ({
   const countLabel = filtered
     ? t("structuredTable.recordCountFiltered", { count: visibleRecords.length, total: document.records.length })
     : t("structuredTable.recordCount", { count: document.records.length });
-  const saveLabel = saveError ? saveError : saving ? t("structuredTable.saving") : dirty ? t("structuredTable.unsaved") : !readOnly && document ? t("structuredTable.saved") : "";
+  const saveError = documentSaveError ?? pageNotebook.error;
+  const saveLabel = saveError ? saveError : saving || pageNotebook.saving ? t("structuredTable.saving") : dirty ? t("structuredTable.unsaved") : !readOnly && document ? t("structuredTable.saved") : "";
   const recordLimitReached = document.records.length >= TABLE_RECORD_LIMIT;
 
   const renderRecordCell = (field: TableField, record: TableRecord) => (
@@ -548,6 +557,7 @@ export const TableEditorPane = ({
           readOnly={readOnly}
           onAddRecord={addRecordAndOpenDetail}
           recordLimitReached={recordLimitReached}
+          searchFocusToken={searchFocusToken}
           searchQuery={searchQuery}
           onSearchQueryChange={setSearchQuery}
           onGroupBy={columnActions.updateGroupBy}
@@ -727,7 +737,8 @@ export const TableEditorPane = ({
             commit={next => commitDefinition(withActivity(next, true), activeView.id)}
           />
         )}
-        <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto">
+        <TableSearchPattern.Provider value={highlight}>
+        <div data-table-workspace="" ref={scrollRef} className="min-h-0 flex-1 overflow-auto">
           {activeView.layout?.type === "board" || activeView.layout?.type === "calendar" ? (
             <TableLayout
               onActivity={setActivityRow}
@@ -844,7 +855,7 @@ export const TableEditorPane = ({
               onActivity={setActivityRow}
               onDelete={deleteOneRecord}
               onCellKeyDown={handleTableCellTab}
-              renderHeader={(field) => <TableFieldHeader document={document} field={field} readOnly={readOnly} commit={columnActions.commitField} />}
+              renderHeader={(field) => <TableFieldHeader pageNotebook={{ ...pageNotebook, options: notebookOptions }} document={document} field={field} readOnly={readOnly} commit={columnActions.commitField} />}
               renderAddFieldHeader={!readOnly ? () => <TableFieldHeader document={document} readOnly={readOnly} commit={columnActions.commitField} iconOnly /> : undefined}
               renderResizeHandle={(field, width, preview, commit) => (
                 <ColumnResizeHandle key={memo.id} name={field.name} width={width} preview={preview} commit={commit} />
@@ -897,6 +908,7 @@ export const TableEditorPane = ({
             <p className="px-4 py-8 text-sm text-slate-500">{filtered ? t("structuredTable.noMatches") : t("structuredTable.empty")}</p>
           ) : null}
         </div>
+        </TableSearchPattern.Provider>
         {assistantLauncher}
       </div>
       {assistantSidebar}

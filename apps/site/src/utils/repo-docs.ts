@@ -1,6 +1,14 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import {
+  GITHUB_REPO_BLOB_BASE,
+  REPO_ROOT,
+  resolveRepoDocLink,
+  rewriteMarkdownLinks,
+  SITE_ORIGIN,
+} from "./repo-doc-links.mjs";
+
+export { GITHUB_REPO_BLOB_BASE, resolveRepoDocLink, rewriteMarkdownLinks, SITE_ORIGIN };
 
 export type RepoDocLocale = "zh-CN" | "en-US";
 export type RepoDocSlug = "plugins" | "plugin-marketplace-policy";
@@ -24,9 +32,6 @@ export interface RepoDocDefinition {
   showAiPrompt: boolean;
 }
 
-export const GITHUB_REPO_BLOB_BASE = "https://github.com/tianma-if/edgeever/blob/main";
-export const SITE_ORIGIN = "https://edgeever.org";
-
 export const REPO_DOCS: Record<RepoDocId, RepoDocDefinition> = {
   "plugins-zh": {
     id: "plugins-zh",
@@ -37,7 +42,7 @@ export const REPO_DOCS: Record<RepoDocId, RepoDocDefinition> = {
     rawPath: "/docs/plugins.md",
     eyebrow: "开发者文档 · Plugin API v2",
     description:
-      "EdgeEver 客户端插件（@edgeever/plugin-api）与无代码主题扩展开发指南：清单规范、API 命名空间、首页工作台卡片、桌面窗口材质、结构化笔记编辑、事件与错误码速查。",
+      "EdgeEver 客户端插件（@edgeever/plugin-api）与无代码主题扩展开发指南：清单规范、API 命名空间、自定义工作台与仪表盘、桌面窗口材质、结构化笔记编辑、事件与错误码速查。",
     relatedDocPath: "/docs/plugin-marketplace-policy/",
     relatedDocLabel: "官方插件市场上架政策",
     showAiPrompt: true,
@@ -51,7 +56,7 @@ export const REPO_DOCS: Record<RepoDocId, RepoDocDefinition> = {
     rawPath: "/en/docs/plugins.md",
     eyebrow: "Developer Docs · Plugin API v2",
     description:
-      "EdgeEver client plugin (@edgeever/plugin-api) and codeless theme guide: manifest contract, API namespaces, workbench widgets, desktop window materials, structured note editing, events, and error codes.",
+      "EdgeEver client plugin (@edgeever/plugin-api) and codeless theme guide: manifest contract, API namespaces, custom workbenches & dashboards, desktop window materials, structured note editing, events, and error codes.",
     relatedDocPath: "/en/docs/plugin-marketplace-policy/",
     relatedDocLabel: "Plugin Marketplace Policy",
     showAiPrompt: true,
@@ -86,25 +91,6 @@ export const REPO_DOCS: Record<RepoDocId, RepoDocDefinition> = {
   },
 };
 
-const DOC_ROUTE_BY_FILENAME: Record<string, { sitePath: string; rawPath: string }> = {
-  "plugin-development.zh-CN.md": {
-    sitePath: "/docs/plugins/",
-    rawPath: "/docs/plugins.md",
-  },
-  "plugin-development.md": {
-    sitePath: "/en/docs/plugins/",
-    rawPath: "/en/docs/plugins.md",
-  },
-  "plugin-marketplace-policy.zh-CN.md": {
-    sitePath: "/docs/plugin-marketplace-policy/",
-    rawPath: "/docs/plugin-marketplace-policy.md",
-  },
-  "plugin-marketplace-policy.md": {
-    sitePath: "/en/docs/plugin-marketplace-policy/",
-    rawPath: "/en/docs/plugin-marketplace-policy.md",
-  },
-};
-
 const ALERT_LABELS: Record<
   RepoDocLocale,
   Record<"NOTE" | "TIP" | "IMPORTANT" | "WARNING" | "CAUTION", string>
@@ -125,32 +111,6 @@ const ALERT_LABELS: Record<
   },
 };
 
-function findRepoRoot(): string {
-  const candidates = [
-    process.cwd(),
-    path.dirname(fileURLToPath(import.meta.url)),
-  ];
-
-  for (const startDir of candidates) {
-    let current = path.resolve(startDir);
-    for (let depth = 0; depth < 8; depth += 1) {
-      if (
-        existsSync(path.join(current, "docs", "plugin-development.md")) &&
-        existsSync(path.join(current, "package.json"))
-      ) {
-        return current;
-      }
-      const parent = path.dirname(current);
-      if (parent === current) break;
-      current = parent;
-    }
-  }
-
-  return path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
-}
-
-const REPO_ROOT = findRepoRoot();
-
 export function getRepoFileAbsolutePath(repoFile: string): string {
   return path.resolve(REPO_ROOT, repoFile);
 }
@@ -162,102 +122,6 @@ export function getRepoGithubBlobUrl(repoFile: string): string {
 export function readRepoDocSource(id: RepoDocId): string {
   const def = REPO_DOCS[id];
   return readFileSync(getRepoFileAbsolutePath(def.repoFile), "utf8");
-}
-
-export function resolveRepoDocLink(
-  href: string,
-  options: {
-    repoFile: string;
-    mode: "site" | "raw";
-    siteOrigin?: string;
-    githubBlobBase?: string;
-  },
-): string {
-  const trimmed = href.trim();
-  if (
-    !trimmed ||
-    trimmed.startsWith("#") ||
-    trimmed.startsWith("/") ||
-    /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(trimmed)
-  ) {
-    return href;
-  }
-
-  const hashIndex = trimmed.indexOf("#");
-  const cleanTarget = hashIndex >= 0 ? trimmed.slice(0, hashIndex) : trimmed;
-  const hash = hashIndex >= 0 ? trimmed.slice(hashIndex) : "";
-  const siteOrigin = (options.siteOrigin ?? SITE_ORIGIN).replace(/\/$/, "");
-  const githubBlobBase = (options.githubBlobBase ?? GITHUB_REPO_BLOB_BASE).replace(/\/$/, "");
-
-  const sourceDir = path.posix.dirname(options.repoFile);
-  const resolvedRepoPath = path.posix.normalize(path.posix.join(sourceDir, cleanTarget));
-
-  if (resolvedRepoPath.startsWith("docs/")) {
-    const docBasename = resolvedRepoPath.slice("docs/".length);
-    const mapped = DOC_ROUTE_BY_FILENAME[docBasename];
-    if (mapped) {
-      return options.mode === "site"
-        ? `${mapped.sitePath}${hash}`
-        : `${siteOrigin}${mapped.rawPath}${hash}`;
-    }
-  }
-
-  const normalizedRepoPath = resolvedRepoPath.replace(/^(\.\.\/)+/, "").replace(/^\/+/, "");
-  return `${githubBlobBase}/${normalizedRepoPath}${hash}`;
-}
-
-function rewriteLinksOutsideInlineCode(
-  line: string,
-  rewriter: (href: string) => string,
-): string {
-  const segments = line.split(/(`+[^`]*`+)/g);
-  return segments
-    .map((segment, index) => {
-      if (index % 2 === 1) {
-        return segment;
-      }
-      return segment.replace(/(!?\[[^\]]*\]\()([^)\s]+)((?:\s+"[^"]*")?\))/g, (match, prefix, href, suffix) => {
-        if (prefix.startsWith("![")) {
-          return match;
-        }
-        return `${prefix}${rewriter(href)}${suffix}`;
-      });
-    })
-    .join("");
-}
-
-export function rewriteMarkdownLinks(
-  markdown: string,
-  options: {
-    repoFile: string;
-    mode: "site" | "raw";
-    siteOrigin?: string;
-    githubBlobBase?: string;
-  },
-): string {
-  const lines = markdown.replace(/\r\n/g, "\n").split("\n");
-  let activeFence: string | null = null;
-
-  const rewritten = lines.map((line) => {
-    const fenceMatch = line.match(/^\s*(`{3,}|~{3,})/);
-    if (fenceMatch) {
-      const marker = fenceMatch[1];
-      if (!activeFence) {
-        activeFence = marker[0].repeat(marker.length);
-      } else if (marker[0] === activeFence[0] && marker.length >= activeFence.length) {
-        activeFence = null;
-      }
-      return line;
-    }
-
-    if (activeFence) {
-      return line;
-    }
-
-    return rewriteLinksOutsideInlineCode(line, (href) => resolveRepoDocLink(href, options));
-  });
-
-  return rewritten.join("\n");
 }
 
 function stripLeadingTitleAndLocaleLink(markdown: string): {
@@ -390,7 +254,7 @@ export function buildAiPluginPrompt(locale: RepoDocLocale, siteOrigin = SITE_ORI
     return `请先阅读 EdgeEver 插件开发与 API 文档：${origin}/docs/plugins.md
 然后基于 @edgeever/plugin-api（apiVersion: "2"）帮我设计并实现一个 EdgeEver 客户端插件：
 1. 生成合规的 manifest.json（声明最小必需 permissions、networkHosts 和 settings Schema）与单文件打包入口 main.js（可附带 styles.css）。
-2. 所有笔记、结构化笔记、工作台卡片、编辑器或设置交互严格遵守文档中的并发校验、生命周期回收和平台能力边界。
+2. 所有笔记、结构化笔记、工作区面板、编辑器或设置交互严格遵守文档中的并发校验、生命周期回收和平台能力边界。
 3. 告诉我本地构建命令以及如何通过 GitHub Release 或本地 Manifest 地址加载调试。
 
 我要实现的插件功能是：[在这里描述你的插件需求]`;

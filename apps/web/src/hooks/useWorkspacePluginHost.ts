@@ -1,14 +1,15 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import type { PluginNotificationInput, PluginPanelOpenOptions } from "@edgeever/plugin-api";
 import { api, getOrCreateClientDeviceId } from "@/lib/api";
-import type { AppNoticeDialogState } from "@/lib/app-helpers";
 import { isBrowserOffline } from "@/lib/network-status";
 import { createPluginAiAdapter, formatPluginLocalAgentError } from "@/lib/plugins/plugin-ai-adapter";
 import { createPluginCatalogAdapter } from "@/lib/plugins/plugin-catalog-sync";
-import { EdgeEverPluginHost, type RegisteredPluginPanel } from "@/lib/plugins/plugin-host";
+import { EdgeEverPluginHost, type RegisteredPluginPanel, type RegisteredPluginSidebarView } from "@/lib/plugins/plugin-host";
 import { loadResolvedPluginMarketplace } from "@/lib/plugins/plugin-marketplace";
+import { PluginNoticeManager } from "@/lib/plugins/plugin-notice-toast";
 import { createPluginScheduleAdapter } from "@/lib/plugins/plugin-schedule-adapter";
+import { createDesktopAgentSessionsAdapter } from "@/lib/plugins/plugin-agent-sessions-adapter";
 import { createDesktopWindowMaterialAdapter } from "@/lib/plugins/plugin-window-material-adapter";
 import { hasAcknowledgedPluginTrustWarning } from "@/lib/plugins/plugin-trust";
 import { updateOfficialMarketplacePlugins } from "@/lib/plugins/plugin-updates";
@@ -24,13 +25,36 @@ export type PluginNavigationRequest = {
   heading?: string | null;
 };
 
+const ACTIVE_SIDEBAR_VIEW_STORAGE_PREFIX = "edgeever.plugin-sidebar-view.v1";
+
+const readPreferredSidebarViewKey = (scope: string): string | null => {
+  try {
+    const value = window.localStorage.getItem(`${ACTIVE_SIDEBAR_VIEW_STORAGE_PREFIX}:${scope}`);
+    return value?.trim() ? value : null;
+  } catch {
+    return null;
+  }
+};
+
+const writePreferredSidebarViewKey = (scope: string, key: string | null) => {
+  try {
+    const storageKey = `${ACTIVE_SIDEBAR_VIEW_STORAGE_PREFIX}:${scope}`;
+    if (key) window.localStorage.setItem(storageKey, key);
+    else window.localStorage.removeItem(storageKey);
+  } catch {
+    // Ignore storage quota / privacy mode failures.
+  }
+};
+
 type UseWorkspacePluginHostOptions = {
   repository: EdgeEverRepository;
   localDataScope: string;
   demoMode: boolean;
   queryClient: QueryClient;
-  setAppNoticeDialog: Dispatch<SetStateAction<AppNoticeDialogState | null>>;
   t: (key: string) => string;
+  onOpenWorkspacePluginPanel?: () => void;
+  onWorkspacePluginPanelClosed?: () => void;
+  onOpenPluginSidebarView?: () => void;
 };
 
 export const useWorkspacePluginHost = ({
@@ -38,10 +62,21 @@ export const useWorkspacePluginHost = ({
   localDataScope,
   demoMode,
   queryClient,
-  setAppNoticeDialog,
   t,
+  onOpenWorkspacePluginPanel,
+  onWorkspacePluginPanelClosed,
+  onOpenPluginSidebarView,
 }: UseWorkspacePluginHostOptions) => {
   const [pendingCatalogTrustPluginIds, setPendingCatalogTrustPluginIds] = useState<string[]>([]);
+  const pluginNoticeManager = useMemo(() => new PluginNoticeManager(), []);
+  const pluginNotices = useSyncExternalStore(
+    pluginNoticeManager.subscribe,
+    pluginNoticeManager.getSnapshot,
+    pluginNoticeManager.getSnapshot,
+  );
+  useEffect(() => () => {
+    pluginNoticeManager.dispose();
+  }, [pluginNoticeManager]);
   const scheduledTaskDeviceId = useMemo(
     () => window.edgeeverDesktop?.isAvailable ? getOrCreateClientDeviceId() : null,
     [],
@@ -61,13 +96,20 @@ export const useWorkspacePluginHost = ({
     () => createDesktopWindowMaterialAdapter(window.edgeeverDesktop),
     [],
   );
+  const pluginAgentSessionsAdapter = useMemo(
+    () => createDesktopAgentSessionsAdapter(window.edgeeverDesktop),
+    [],
+  );
 
   const pluginHost = useMemo(() => new EdgeEverPluginHost({
     repository,
     scope: localDataScope,
     aiAdapter: pluginAiAdapter,
+    agentSessionsAdapter: pluginAgentSessionsAdapter,
     publicNetworkAdapter: pluginPublicNetworkAdapter,
-    onNotice: (message) => setAppNoticeDialog({ title: t("plugins.noticeTitle"), description: message }),
+    onNotice: (message) => {
+      pluginNoticeManager.push(message);
+    },
     scheduleAdapter: pluginScheduleAdapter,
     catalogAdapter: pluginCatalogAdapter,
     windowMaterialAdapter: pluginWindowMaterialAdapter,
@@ -84,14 +126,14 @@ export const useWorkspacePluginHost = ({
   }), [
     localDataScope,
     pluginAiAdapter,
+    pluginAgentSessionsAdapter,
     pluginCatalogAdapter,
+    pluginNoticeManager,
     pluginPublicNetworkAdapter,
     pluginScheduleAdapter,
     pluginWindowMaterialAdapter,
     queryClient,
     repository,
-    setAppNoticeDialog,
-    t,
   ]);
 
   const [pluginHostReady, setPluginHostReady] = useState(false);
@@ -126,6 +168,7 @@ export const useWorkspacePluginHost = ({
         if (active && pendingTrustPluginIds.length > 0 && !hasAcknowledgedPluginTrustWarning()) {
           setPendingCatalogTrustPluginIds(pendingTrustPluginIds);
         }
+        await pluginHost.refreshStaleManifests().catch(() => undefined);
         // Catalog enable/disable changes remain immediate on focus. Only the
         // release/package update lookup is throttled.
         if (Date.now() - lastCheckedAt < 5 * 60_000) return;
@@ -242,6 +285,60 @@ export const useWorkspacePluginHost = ({
     panel: RegisteredPluginPanel;
     options?: PluginPanelOpenOptions;
   } | null>(null);
+  const [activeWorkspacePluginPanel, setActiveWorkspacePluginPanel] = useState<{
+    panel: RegisteredPluginPanel;
+    options?: PluginPanelOpenOptions;
+  } | null>(null);
+  const onOpenWorkspacePluginPanelRef = useRef(onOpenWorkspacePluginPanel);
+  const onWorkspacePluginPanelClosedRef = useRef(onWorkspacePluginPanelClosed);
+  const onOpenPluginSidebarViewRef = useRef(onOpenPluginSidebarView);
+  onOpenWorkspacePluginPanelRef.current = onOpenWorkspacePluginPanel;
+  onWorkspacePluginPanelClosedRef.current = onWorkspacePluginPanelClosed;
+  onOpenPluginSidebarViewRef.current = onOpenPluginSidebarView;
+  const [preferredSidebarViewKey, setPreferredSidebarViewKey] = useState<string | null>(() =>
+    readPreferredSidebarViewKey(localDataScope),
+  );
+  useEffect(() => {
+    setPreferredSidebarViewKey(readPreferredSidebarViewKey(localDataScope));
+  }, [localDataScope]);
+
+  const selectPluginSidebarView = useCallback((view: Pick<RegisteredPluginSidebarView, "pluginId" | "id">) => {
+    const key = `${view.pluginId}:${view.id}`;
+    setPreferredSidebarViewKey(key);
+    writePreferredSidebarViewKey(localDataScope, key);
+    onOpenPluginSidebarViewRef.current?.();
+  }, [localDataScope]);
+
+  const closePluginSidebarView = useCallback(() => {
+    setPreferredSidebarViewKey(null);
+    writePreferredSidebarViewKey(localDataScope, null);
+  }, [localDataScope]);
+
+  const sidebarViews = pluginHostSnapshot.sidebarViews;
+  const activeSidebarView = useMemo(
+    () => (preferredSidebarViewKey
+      ? sidebarViews.find((view) => `${view.pluginId}:${view.id}` === preferredSidebarViewKey) ?? null
+      : null),
+    [preferredSidebarViewKey, sidebarViews],
+  );
+  const activeSidebarViewKey = activeSidebarView ? `${activeSidebarView.pluginId}:${activeSidebarView.id}` : null;
+
+  useEffect(() => {
+    if (!pluginHostReady || !preferredSidebarViewKey) return;
+    if (!sidebarViews.some((view) => `${view.pluginId}:${view.id}` === preferredSidebarViewKey)) {
+      setPreferredSidebarViewKey(null);
+      writePreferredSidebarViewKey(localDataScope, null);
+    }
+  }, [localDataScope, pluginHostReady, preferredSidebarViewKey, sidebarViews]);
+
+  useEffect(() => pluginHost.setSidebarViewAdapter({
+    openSidebarView(pluginId, viewId) {
+      selectPluginSidebarView({ pluginId, id: viewId });
+    },
+    closeSidebarView() {
+      closePluginSidebarView();
+    },
+  }), [closePluginSidebarView, pluginHost, selectPluginSidebarView]);
   const [activePluginNotification, setActivePluginNotification] = useState<{
     pluginId: string;
     input: PluginNotificationInput;
@@ -254,15 +351,32 @@ export const useWorkspacePluginHost = ({
       const panel = pluginHost.getSnapshot().panels.find((candidate) =>
         candidate.pluginId === pluginId && candidate.id === panelId);
       if (!panel) throw new Error("Plugin panel is not registered.");
+      if (panel.presentation === "workspace") {
+        setActiveWorkspacePluginPanel({ panel, options });
+        onOpenWorkspacePluginPanelRef.current?.();
+        return;
+      }
       setRequestedPluginPanel({ panel, options });
     },
   }), [pluginHost]);
 
   useEffect(() => {
     const unsubscribe = pluginHost.subscribe(() => {
-      setRequestedPluginPanel((current) => current && pluginHost.getSnapshot().panels.some(
+      const panels = pluginHost.getSnapshot().panels;
+      setRequestedPluginPanel((current) => current && panels.some(
         (panel) => panel.pluginId === current.panel.pluginId && panel.id === current.panel.id,
       ) ? current : null);
+      setActiveWorkspacePluginPanel((current) => {
+        if (!current) return null;
+        const stillRegistered = panels.some(
+          (panel) => panel.pluginId === current.panel.pluginId && panel.id === current.panel.id,
+        );
+        if (!stillRegistered) {
+          onWorkspacePluginPanelClosedRef.current?.();
+          return null;
+        }
+        return current;
+      });
     });
     return () => {
       unsubscribe();
@@ -270,14 +384,25 @@ export const useWorkspacePluginHost = ({
   }, [pluginHost]);
 
   return {
+    sidebarItems: pluginHostSnapshot.sidebarItems,
+    sidebarViews,
+    activeSidebarView,
+    activeSidebarViewKey,
+    selectPluginSidebarView,
+    closePluginSidebarView,
     scheduledTaskDeviceId,
     pluginHost,
     pendingCatalogTrustPluginIds,
     setPendingCatalogTrustPluginIds,
     requestedPluginPanel,
     setRequestedPluginPanel,
+    activeWorkspacePluginPanel,
+    setActiveWorkspacePluginPanel,
     activePluginNotification,
     setActivePluginNotification,
+    pluginNotices,
+    dismissPluginNotice: pluginNoticeManager.dismiss,
+    activePluginProgress: pluginHostSnapshot.activeProgress,
     pluginNavigationRequestIdRef,
     pluginNavigationRequest,
     setPluginNavigationRequest,

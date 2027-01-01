@@ -70,7 +70,7 @@ export const MemoUpdateSchema = z.object({
 
 export const TemplateCreateSchema = z.object({
   name: z.string().trim().min(1).max(160),
-  description: z.string().trim().max(500).optional(),
+  description: z.string().trim().max(500).nullable().optional(),
   memoId: z.string().trim().min(1).optional(),
   title: z.string().trim().max(160).nullable().optional(),
   contentMarkdown: z.string().optional(),
@@ -302,6 +302,20 @@ export const ApiTokenCreateSchema = z.object({
    * unrestricted token (whole workspace), matching the editor's "full access"
    * and "read-only" choices.
    */
+  notebookAccess: TokenNotebookAccessListSchema.nullable().optional(),
+  notebookAccessLevel: TokenNotebookAccessLevelSchema.optional(),
+});
+
+export const McpOAuthAuthorizeSchema = z.object({
+  clientId: z.string().trim().min(1).max(2048),
+  redirectUri: z.string().trim().min(1).max(2048),
+  state: z.string().max(16384).optional().default(""),
+  codeChallenge: z.string().trim().min(43).max(128),
+  codeChallengeMethod: z.literal("S256"),
+  resource: z.string().trim().max(2048).nullable().optional(),
+  scope: z.string().trim().max(1024).nullable().optional(),
+  decision: z.enum(["approve", "deny"]),
+  scopes: z.array(z.string().trim().min(1).max(80)).min(1).max(32).optional(),
   notebookAccess: TokenNotebookAccessListSchema.nullable().optional(),
   notebookAccessLevel: TokenNotebookAccessLevelSchema.optional(),
 });
@@ -744,6 +758,7 @@ export type UserCreateInput = z.infer<typeof UserCreateSchema>;
 export type UserUpdateInput = z.infer<typeof UserUpdateSchema>;
 export type ApiTokenCreateInput = z.infer<typeof ApiTokenCreateSchema>;
 export type ApiTokenUpdateInput = z.infer<typeof ApiTokenUpdateSchema>;
+export type McpOAuthAuthorizeInput = z.input<typeof McpOAuthAuthorizeSchema>;
 export type TagRenameInput = z.infer<typeof TagRenameSchema>;
 export type ResourceUpdateInput = z.infer<typeof ResourceUpdateSchema>;
 export type ObjectStorageSettingsUpdateInput = z.infer<typeof ObjectStorageSettingsUpdateSchema>;

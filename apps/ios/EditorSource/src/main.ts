@@ -3,7 +3,6 @@ import "katex/dist/katex.min.css";
 import { Graph } from "@antv/x6";
 import { Editor } from "@tiptap/core";
 import Placeholder from "@tiptap/extension-placeholder";
-import CodeBlock from "@tiptap/extension-code-block";
 import {
   createEdgeEverDocumentExtensions,
   createNativeUnsupportedContentExtensions,
@@ -40,6 +39,10 @@ import {
   groupUploadedImages,
   NATIVE_IMAGE_GALLERY_CSS,
 } from "@edgeever/shared/native-image-gallery";
+import {
+  createNativeVideoPreviewExtension,
+  NATIVE_VIDEO_PREVIEW_CSS,
+} from "@edgeever/shared/native-video-preview";
 import { installPhoneImageFillStyle, NEW_IMAGE_WIDTH_PERCENT } from "@edgeever/shared/image-display";
 import { createIosImageGallery } from "./document-nodes";
 import {
@@ -62,6 +65,8 @@ import {
   installViewerTapToEdit,
 } from "./viewer-gestures";
 
+import { createToolbarButtonIcon } from "./toolbar-icons";
+
 export type { EdgeEverEditorAPI } from "./bridge-types";
 
 const galleryStyle = document.createElement("style");
@@ -72,6 +77,10 @@ installPhoneImageFillStyle();
 const detailsStyle = document.createElement("style");
 detailsStyle.textContent = DETAILS_EDITOR_CSS;
 document.head.append(detailsStyle);
+
+const videoPreviewStyle = document.createElement("style");
+videoPreviewStyle.textContent = NATIVE_VIDEO_PREVIEW_CSS;
+document.head.append(videoPreviewStyle);
 
 Graph.registerConnector(MIND_MAP_CONNECTOR_NAME, mindMapConnector, true);
 
@@ -102,24 +111,24 @@ const SUPPORTED_EDITOR_LOCALES = new Set<MobileEditorLocale>([
   "fr",
 ]);
 
-const MOBILE_EDITOR_TOOLBAR_ICONS: Record<MobileEditorToolbarActionId, { dataAction: string; label: string }> = {
-  undo: { dataAction: "undo", label: "↩" },
-  redo: { dataAction: "redo", label: "↪" },
-  image: { dataAction: "image", label: "▧+" },
-  bold: { dataAction: "bold", label: "B" },
-  heading1: { dataAction: "heading1", label: "H1" },
-  heading2: { dataAction: "heading2", label: "H2" },
-  heading3: { dataAction: "heading3", label: "H3" },
-  bulletList: { dataAction: "bullet", label: "•" },
-  orderedList: { dataAction: "orderedList", label: "1." },
-  taskList: { dataAction: "task", label: "☑" },
-  increaseListIndent: { dataAction: "indent", label: "⇥" },
-  decreaseListIndent: { dataAction: "outdent", label: "⇤" },
-  blockquote: { dataAction: "quote", label: "❝" },
-  codeBlock: { dataAction: "codeBlock", label: "</>" },
-  table: { dataAction: "table", label: "⊞" },
-  details: { dataAction: "details", label: "▸" },
-  horizontalRule: { dataAction: "hr", label: "—" },
+const MOBILE_EDITOR_TOOLBAR_ACTIONS_DATA: Record<MobileEditorToolbarActionId, string> = {
+  undo: "undo",
+  redo: "redo",
+  image: "image",
+  bold: "bold",
+  heading1: "heading1",
+  heading2: "heading2",
+  heading3: "heading3",
+  bulletList: "bullet",
+  orderedList: "orderedList",
+  taskList: "task",
+  increaseListIndent: "indent",
+  decreaseListIndent: "outdent",
+  blockquote: "quote",
+  codeBlock: "codeBlock",
+  table: "table",
+  details: "details",
+  horizontalRule: "hr",
 };
 
 let mode: "viewer" | "editor" = "viewer";
@@ -142,7 +151,12 @@ let activeSlashTrigger: MobileSlashTrigger | null = null;
 let dismissedSlashFrom: number | null = null;
 let slashSelectedIndex = 0;
 
-const { requestResource, resolveResource, hydrateProtectedImages } = createResourceLoader(post);
+const {
+  requestResource,
+  requestVideoThumbnail,
+  resolveResource,
+  hydrateProtectedImages,
+} = createResourceLoader(post);
 const diagramController = createViewerDiagramController(editorEl, () => locale);
 const { handleResourcePointer } = createResourceInteractionHandlers({
   editorEl,
@@ -155,7 +169,7 @@ function refreshToolbarLabels() {
     const id = (btn.dataset.sharedAction ?? btn.dataset.action ?? "") as MobileEditorToolbarActionId;
     btn.setAttribute(
       "aria-label",
-      id in MOBILE_EDITOR_TOOLBAR_ICONS
+      id in MOBILE_EDITOR_TOOLBAR_ACTIONS_DATA
         ? getMobileEditorToolbarActionLabel(id, locale)
         : (TOOLBAR_LABELS[btn.dataset.action ?? ""]?.[locale] ?? id),
     );
@@ -180,8 +194,14 @@ function buildExtensions(placeholder: string) {
       markdown: true,
     }),
     NativeAttachmentMetadata,
-    CodeBlock.configure({
-      languageClassPrefix: "language-",
+    createNativeVideoPreviewExtension({
+      loadThumbnail: requestVideoThumbnail,
+      onPlay: (targetJson) => post({ type: "videoPreview", targetJson }),
+      onContextAction: (targetJson) => post({ type: "resourcePress", targetJson }),
+      getPlayLabel: (filename) =>
+        locale === "zh-CN" || locale === "zh-TW"
+          ? `播放视频：${filename}`
+          : `Play video: ${filename}`,
     }),
     ...createNativeUnsupportedContentExtensions(),
     Placeholder.configure({
@@ -390,11 +410,11 @@ function setToolbarVisible(visible: boolean) {
     else executeMobileBlockAction(editor, actionId);
   };
   for (const { id } of MOBILE_EDITOR_TOOLBAR_ACTIONS) {
-    const meta = MOBILE_EDITOR_TOOLBAR_ICONS[id];
+    const dataAction = MOBILE_EDITOR_TOOLBAR_ACTIONS_DATA[id];
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.textContent = meta.label;
-    btn.dataset.action = meta.dataAction;
+    btn.appendChild(createToolbarButtonIcon(id));
+    btn.dataset.action = dataAction;
     btn.dataset.sharedAction = id;
     btn.setAttribute("aria-label", getMobileEditorToolbarActionLabel(id, locale));
     btn.addEventListener("pointerdown", (e) => e.preventDefault());
